@@ -1,8 +1,9 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
-    CategoryViewSet, ProductViewSet, SaleViewSet, StockBalanceViewSet,
-    StockMovementViewSet, SupplierViewSet, UnitViewSet, LocationListView,
+    CategoryViewSet, LocationListView, ProductViewSet, SaleViewSet,
+    StockBalanceViewSet, StockMovementViewSet, SupplierViewSet, UnitViewSet,
 )
 
 router = DefaultRouter()
@@ -14,4 +15,6 @@ router.register("stock", StockBalanceViewSet, basename="stock")
 router.register("movements", StockMovementViewSet, basename="movement")
 router.register("sales", SaleViewSet, basename="sale")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("locations/", LocationListView.as_view(), name="locations"),
+] + router.urls
