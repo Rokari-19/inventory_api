@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 class TimeStampedModel(models.Model):
@@ -57,9 +57,7 @@ class Membership(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=("organization", "user"), name="uq_org_membership_user")
-        ]
+        constraints = [models.UniqueConstraint(fields=("organization", "user"), name="uq_org_membership_user")]
 
 
 class Category(TimeStampedModel):
@@ -68,9 +66,7 @@ class Category(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=("organization", "name"), name="uq_category_org_name")
-        ]
+        constraints = [models.UniqueConstraint(fields=("organization", "name"), name="uq_category_org_name")]
         ordering = ("name",)
 
     def __str__(self):
@@ -83,9 +79,7 @@ class UnitOfMeasure(TimeStampedModel):
     symbol = models.CharField(max_length=12)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=("organization", "symbol"), name="uq_unit_org_symbol")
-        ]
+        constraints = [models.UniqueConstraint(fields=("organization", "symbol"), name="uq_unit_org_symbol")]
 
     def __str__(self):
         return f"{self.name} ({self.symbol})"
@@ -107,7 +101,7 @@ class Product(TimeStampedModel):
             models.UniqueConstraint(fields=("organization", "sku"), name="uq_product_org_sku"),
             models.CheckConstraint(condition=Q(reorder_level__gte=0), name="ck_product_reorder_nonnegative"),
         ]
-        indexes = [models.Index(fields=("organization", "name"))]
+        indexes = [models.Index(fields=("organization", "name"), name="op_product_org_name_idx")]
 
     def __str__(self):
         return f"{self.sku}: {self.name}"
@@ -122,9 +116,7 @@ class Supplier(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=("organization", "name"), name="uq_supplier_org_name")
-        ]
+        constraints = [models.UniqueConstraint(fields=("organization", "name"), name="uq_supplier_org_name")]
 
     def __str__(self):
         return self.name
@@ -138,9 +130,7 @@ class SupplierProduct(TimeStampedModel):
     minimum_order_quantity = models.DecimalField(max_digits=16, decimal_places=3, default=1, validators=[MinValueValidator(Decimal("0.001"))])
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=("supplier", "product"), name="uq_supplier_product")
-        ]
+        constraints = [models.UniqueConstraint(fields=("supplier", "product"), name="uq_supplier_product")]
 
 
 class StockBalance(TimeStampedModel):
@@ -153,7 +143,7 @@ class StockBalance(TimeStampedModel):
             models.UniqueConstraint(fields=("product", "location"), name="uq_stock_product_location"),
             models.CheckConstraint(condition=Q(quantity__gte=0), name="ck_stock_quantity_nonnegative"),
         ]
-        indexes = [models.Index(fields=("location", "product"))]
+        indexes = [models.Index(fields=("location", "product"), name="op_stock_loc_prod_idx")]
 
 
 class StockMovement(models.Model):
@@ -174,16 +164,17 @@ class StockMovement(models.Model):
     quantity_delta = models.DecimalField(max_digits=16, decimal_places=3)
     balance_after = models.DecimalField(max_digits=16, decimal_places=3)
     reference = models.CharField(max_length=100, blank=True)
-    idempotency_key = models.CharField(max_length=100, unique=True)
+    idempotency_key = models.CharField(max_length=150, unique=True)
     reason = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_movements")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = [models.CheckConstraint(condition=~Q(quantity_delta=0), name="ck_movement_nonzero")]
         indexes = [
-            models.Index(fields=("location", "product", "-created_at")),
-            models.Index(fields=("movement_type", "-created_at")),
+            models.Index(fields=("location", "product", "-created_at"), name="op_move_loc_prod_date_idx"),
+            models.Index(fields=("movement_type", "-created_at"), name="op_move_type_date_idx"),
         ]
 
 
@@ -217,8 +208,28 @@ class PurchaseOrderLine(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("purchase_order", "product"), name="uq_purchase_order_product"),
-            models.CheckConstraint(condition=Q(received_quantity__gte=0), name="ck_po_received_nonnegative"),
+            models.CheckConstraint(condition=Q(received_quantity__gte=0) & Q(received_quantity__lte=F("ordered_quantity")), name="ck_po_received_range"),
             models.CheckConstraint(condition=Q(ordered_quantity__gt=0), name="ck_po_ordered_positive"),
+            models.CheckConstraint(condition=Q(unit_cost__gte=0), name="ck_po_cost_nonnegative"),
+        ]
+
+
+class PurchaseReceipt(models.Model):
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="receipts")
+    idempotency_key = models.CharField(max_length=150, unique=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PurchaseReceiptLine(models.Model):
+    receipt = models.ForeignKey(PurchaseReceipt, on_delete=models.PROTECT, related_name="lines")
+    purchase_order_line = models.ForeignKey(PurchaseOrderLine, on_delete=models.PROTECT, related_name="receipt_lines")
+    received_quantity = models.DecimalField(max_digits=16, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))])
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("receipt", "purchase_order_line"), name="uq_receipt_po_line"),
+            models.CheckConstraint(condition=Q(received_quantity__gt=0), name="ck_receipt_qty_positive"),
         ]
 
 
@@ -227,7 +238,7 @@ class StockTransfer(TimeStampedModel):
         PENDING = "PENDING", "Pending approval"
         APPROVED = "APPROVED", "Approved"
         DISPATCHED = "DISPATCHED", "Dispatched"
-        RECEIVED = "RECEIVED", "Received"
+        RECEIVED = "RECEIVED", "Received and reconciled"
         REJECTED = "REJECTED", "Rejected"
         CANCELLED = "CANCELLED", "Cancelled"
 
@@ -244,7 +255,7 @@ class StockTransfer(TimeStampedModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("organization", "reference"), name="uq_transfer_reference"),
-            models.CheckConstraint(condition=~Q(source=models.F("destination")), name="ck_transfer_distinct_locations"),
+            models.CheckConstraint(condition=~Q(source=F("destination")), name="ck_transfer_distinct_locations"),
         ]
 
 
@@ -253,11 +264,43 @@ class StockTransferLine(models.Model):
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=16, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))])
     received_quantity = models.DecimalField(max_digits=16, decimal_places=3, null=True, blank=True)
+    discrepancy_reason = models.TextField(blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("transfer", "product"), name="uq_transfer_product"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="ck_transfer_quantity_positive"),
+            models.CheckConstraint(condition=Q(received_quantity__isnull=True) | (Q(received_quantity__gte=0) & Q(received_quantity__lte=F("quantity"))), name="ck_transfer_received_range"),
+        ]
+
+
+class StockAdjustment(TimeStampedModel):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="adjustments")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="adjustments")
+    reference = models.CharField(max_length=64)
+    reason = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_adjustments")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_stock_adjustments")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("organization", "reference"), name="uq_adjustment_reference")]
+
+
+class StockAdjustmentLine(models.Model):
+    adjustment = models.ForeignKey(StockAdjustment, on_delete=models.PROTECT, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    quantity_delta = models.DecimalField(max_digits=16, decimal_places=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("adjustment", "product"), name="uq_adjustment_product"),
+            models.CheckConstraint(condition=~Q(quantity_delta=0), name="ck_adjustment_nonzero"),
         ]
 
 
@@ -288,6 +331,7 @@ class SaleLine(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("sale", "product"), name="uq_sale_product"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="ck_sale_quantity_positive"),
+            models.CheckConstraint(condition=Q(unit_price__gte=0), name="ck_sale_price_nonnegative"),
         ]
 
 
@@ -302,4 +346,4 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
-        indexes = [models.Index(fields=("organization", "-created_at"))]
+        indexes = [models.Index(fields=("organization", "-created_at"), name="op_audit_org_date_idx")]
