@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework import permissions
+from django.urls import include
 
 from drf_yasg import openapi
 from drf_yasg.views import get_schema_view as sw_get_schema_view
@@ -21,6 +22,7 @@ urlpatterns = [
     path('api/v1/', include('djoser.urls')),
     path('api/v1/', include('djoser.urls.authtoken')),
     path('api/v1/', include('core.urls')),
+    path('api/v2/operations/', include('operations.urls')),
     # path('api/v1/swagger<format>/', schema_view.without_ui(cache_timeout=0), name='schema-json'),
     path('api/v1/swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
     path('api/v1/redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
