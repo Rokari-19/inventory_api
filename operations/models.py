@@ -218,6 +218,7 @@ class PurchaseOrderLine(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("purchase_order", "product"), name="uq_purchase_order_product"),
             models.CheckConstraint(condition=Q(received_quantity__gte=0), name="ck_po_received_nonnegative"),
+            models.CheckConstraint(condition=Q(received_quantity__lte=models.F("ordered_quantity")), name="ck_po_received_lte_ordered"),
             models.CheckConstraint(condition=Q(ordered_quantity__gt=0), name="ck_po_ordered_positive"),
         ]
 
@@ -228,6 +229,7 @@ class StockTransfer(TimeStampedModel):
         APPROVED = "APPROVED", "Approved"
         DISPATCHED = "DISPATCHED", "Dispatched"
         RECEIVED = "RECEIVED", "Received"
+        RECEIVED_WITH_DISCREPANCY = "RECEIVED_WITH_DISCREPANCY", "Received with discrepancy"
         REJECTED = "REJECTED", "Rejected"
         CANCELLED = "CANCELLED", "Cancelled"
 
@@ -235,7 +237,7 @@ class StockTransfer(TimeStampedModel):
     reference = models.CharField(max_length=64)
     source = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="outgoing_transfers")
     destination = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="incoming_transfers")
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=30, choices=Status.choices, default=Status.PENDING)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_transfers")
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="approved_transfers")
     dispatched_at = models.DateTimeField(null=True, blank=True)
@@ -253,11 +255,22 @@ class StockTransferLine(models.Model):
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=16, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))])
     received_quantity = models.DecimalField(max_digits=16, decimal_places=3, null=True, blank=True)
+    discrepancy_reason = models.TextField(blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("transfer", "product"), name="uq_transfer_product"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="ck_transfer_quantity_positive"),
+            models.CheckConstraint(
+                condition=Q(received_quantity__isnull=True) | (
+                    Q(received_quantity__gte=0) & Q(received_quantity__lte=models.F("quantity"))
+                ),
+                name="ck_transfer_received_within_dispatched",
+            ),
+            models.CheckConstraint(
+                condition=Q(received_quantity__isnull=True) | Q(received_quantity=models.F("quantity")) | ~Q(discrepancy_reason=""),
+                name="ck_transfer_discrepancy_has_reason",
+            ),
         ]
 
 
@@ -303,3 +316,86 @@ class AuditEvent(models.Model):
     class Meta:
         ordering = ("-created_at",)
         indexes = [models.Index(fields=("organization", "-created_at"))]
+
+
+
+class PurchaseReceipt(models.Model):
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="receipts")
+    idempotency_key = models.CharField(max_length=100)
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("purchase_order", "idempotency_key"), name="uq_po_receipt_idempotency"),
+        ]
+        ordering = ("-received_at",)
+
+
+class PurchaseReceiptLine(models.Model):
+    receipt = models.ForeignKey(PurchaseReceipt, on_delete=models.PROTECT, related_name="lines")
+    purchase_order_line = models.ForeignKey(PurchaseOrderLine, on_delete=models.PROTECT, related_name="receipt_lines")
+    quantity = models.DecimalField(max_digits=16, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))])
+    unit_cost = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
+
+
+class StockAdjustment(TimeStampedModel):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="stock_adjustments")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="stock_adjustments")
+    reference = models.CharField(max_length=64)
+    reason = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_stock_adjustments")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_stock_adjustments")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("organization", "reference"), name="uq_adjustment_org_reference"),
+        ]
+        ordering = ("-created_at",)
+
+
+class StockAdjustmentLine(models.Model):
+    adjustment = models.ForeignKey(StockAdjustment, on_delete=models.PROTECT, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    quantity_delta = models.DecimalField(max_digits=16, decimal_places=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("adjustment", "product"), name="uq_adjustment_product"),
+            models.CheckConstraint(condition=~Q(quantity_delta=0), name="ck_adjustment_delta_nonzero"),
+        ]
+
+
+class OpeningStockImport(TimeStampedModel):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="opening_stock_imports")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="opening_stock_imports")
+    reference = models.CharField(max_length=64)
+    idempotency_key = models.CharField(max_length=100)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("organization", "idempotency_key"), name="uq_opening_import_idempotency"),
+            models.UniqueConstraint(fields=("organization", "reference"), name="uq_opening_import_reference"),
+        ]
+        ordering = ("-created_at",)
+
+
+class OpeningStockImportLine(models.Model):
+    stock_import = models.ForeignKey(OpeningStockImport, on_delete=models.PROTECT, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=16, decimal_places=3, validators=[MinValueValidator(Decimal("0.001"))])
+    movement = models.OneToOneField(StockMovement, on_delete=models.PROTECT, related_name="opening_import_line")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("stock_import", "product"), name="uq_opening_import_product"),
+        ]

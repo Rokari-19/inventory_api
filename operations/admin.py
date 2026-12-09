@@ -1,10 +1,11 @@
 from django.contrib import admin
 
 from .models import (
-    AuditEvent, Category, Location, Membership, Organization, Product,
-    PurchaseOrder, PurchaseOrderLine, Sale, SaleLine, StockBalance,
-    StockMovement, StockTransfer, StockTransferLine, Supplier, SupplierProduct,
-    UnitOfMeasure,
+    AuditEvent, Category, Location, Membership, OpeningStockImport,
+    OpeningStockImportLine, Organization, Product, PurchaseOrder,
+    PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine, Sale, SaleLine,
+    StockAdjustment, StockAdjustmentLine, StockBalance, StockMovement,
+    StockTransfer, StockTransferLine, Supplier, SupplierProduct, UnitOfMeasure,
 )
 
 
@@ -38,15 +39,7 @@ class ProductAdmin(admin.ModelAdmin):
 class StockBalanceAdmin(admin.ModelAdmin):
     list_display = ("product", "location", "quantity", "updated_at")
     list_filter = ("location",)
-    readonly_fields = ("product", "location", "quantity", "created_at", "updated_at")
-
-
-@admin.register(StockMovement)
-class StockMovementAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "product", "location", "movement_type", "quantity_delta", "balance_after", "created_by")
-    list_filter = ("movement_type", "location")
-    search_fields = ("reference", "idempotency_key")
-    readonly_fields = tuple(field.name for field in StockMovement._meta.fields)
+    readonly_fields = tuple(field.name for field in StockBalance._meta.fields)
 
     def has_add_permission(self, request):
         return False
@@ -58,8 +51,31 @@ class StockMovementAdmin(admin.ModelAdmin):
         return False
 
 
+class ImmutableOperationalAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return tuple(field.name for field in self.model._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(ImmutableOperationalAdmin):
+    list_display = ("created_at", "product", "location", "movement_type", "quantity_delta", "balance_after", "created_by")
+    list_filter = ("movement_type", "location")
+    search_fields = ("reference", "idempotency_key")
+
+
 for model in (
     Category, UnitOfMeasure, Supplier, SupplierProduct, PurchaseOrder,
-    PurchaseOrderLine, StockTransfer, StockTransferLine, Sale, SaleLine, AuditEvent,
+    PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine, StockTransfer,
+    StockTransferLine, StockAdjustment, StockAdjustmentLine, OpeningStockImport,
+    OpeningStockImportLine, Sale, SaleLine, AuditEvent,
 ):
-    admin.site.register(model)
+    admin.site.register(model, ImmutableOperationalAdmin)
