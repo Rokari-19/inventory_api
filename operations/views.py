@@ -300,9 +300,17 @@ class StockTransferViewSet(OrganizationScopedViewSet):
         transfer.refresh_from_db()
         return Response(StockTransferReadSerializer(transfer).data)
 
-    @action(detail=True, methods=("post",))
-    def dispatch(self, request, pk=None):
-        transfer = dispatch_transfer(transfer=self.get_object(), user=request.user)
+    @action(
+        detail=True,
+        methods=("post",),
+        url_path="dispatch",
+        url_name="dispatch",
+    )
+    def dispatch_transfer_action(self, request, pk=None):
+        transfer = dispatch_transfer(
+            transfer=self.get_object(),
+            user=request.user,
+        )
         transfer.refresh_from_db()
         return Response(StockTransferReadSerializer(transfer).data)
 
