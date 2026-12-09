@@ -1,5 +1,17 @@
 .env
 .venv/
+venv/
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+staticfiles/
+media/
+.DS_Store
+.idea/
+.vscode/
+.coverage
+htmlcov/
 core/__pycache__/
 .python-version
 **__pycache__/
