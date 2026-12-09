@@ -1,3 +1,8 @@
+from decimal import Decimal
+
+import django.core.validators
+import django.db.models.deletion
+from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q
 
@@ -8,6 +13,49 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.CreateModel(
+            name="PurchaseReceipt",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("idempotency_key", models.CharField(max_length=150, unique=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL)),
+                ("purchase_order", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="receipts", to="operations.purchaseorder")),
+            ],
+        ),
+        migrations.CreateModel(
+            name="PurchaseReceiptLine",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("received_quantity", models.DecimalField(decimal_places=3, max_digits=16, validators=[django.core.validators.MinValueValidator(Decimal("0.001"))])),
+                ("purchase_order_line", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="receipt_lines", to="operations.purchaseorderline")),
+                ("receipt", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="lines", to="operations.purchasereceipt")),
+            ],
+        ),
+        migrations.CreateModel(
+            name="StockAdjustment",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("reference", models.CharField(max_length=64)),
+                ("reason", models.TextField()),
+                ("status", models.CharField(choices=[("PENDING", "Pending approval"), ("APPROVED", "Approved"), ("REJECTED", "Rejected")], default="PENDING", max_length=16)),
+                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="stock_adjustments", to=settings.AUTH_USER_MODEL)),
+                ("location", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="adjustments", to="operations.location")),
+                ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="adjustments", to="operations.organization")),
+                ("reviewed_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="reviewed_stock_adjustments", to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+        migrations.CreateModel(
+            name="StockAdjustmentLine",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("quantity_delta", models.DecimalField(decimal_places=3, max_digits=16)),
+                ("adjustment", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="lines", to="operations.stockadjustment")),
+                ("product", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to="operations.product")),
+            ],
+        ),
         migrations.AlterField(
             model_name="stockmovement",
             name="idempotency_key",
@@ -119,10 +167,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="auditevent",
-            index=models.Index(
-                fields=["organization", "-created_at"],
-                name="op_audit_org_date_idx",
-            ),
+            index=models.Index(fields=["organization", "-created_at"], name="op_audit_org_date_idx"),
         ),
         migrations.RemoveIndex(
             model_name="stockbalance",
@@ -130,10 +175,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="stockbalance",
-            index=models.Index(
-                fields=["location", "product"],
-                name="op_stock_loc_prod_idx",
-            ),
+            index=models.Index(fields=["location", "product"], name="op_stock_loc_prod_idx"),
         ),
         migrations.RemoveIndex(
             model_name="stockmovement",
@@ -141,10 +183,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="stockmovement",
-            index=models.Index(
-                fields=["location", "product", "-created_at"],
-                name="op_move_loc_prod_date_idx",
-            ),
+            index=models.Index(fields=["location", "product", "-created_at"], name="op_move_loc_prod_date_idx"),
         ),
         migrations.RemoveIndex(
             model_name="stockmovement",
@@ -152,10 +191,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="stockmovement",
-            index=models.Index(
-                fields=["movement_type", "-created_at"],
-                name="op_move_type_date_idx",
-            ),
+            index=models.Index(fields=["movement_type", "-created_at"], name="op_move_type_date_idx"),
         ),
         migrations.RemoveIndex(
             model_name="product",
@@ -163,9 +199,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="product",
-            index=models.Index(
-                fields=["organization", "name"],
-                name="op_product_org_name_idx",
-            ),
+            index=models.Index(fields=["organization", "name"], name="op_product_org_name_idx"),
         ),
     ]
