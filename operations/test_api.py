@@ -79,3 +79,12 @@ class OperationsAPIAccessTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 0)
+
+
+    def test_storekeeper_cannot_create_units_through_catalogue_override(self):
+        response = self.client.post(
+            "/api/v2/operations/units/",
+            {"name": "Pallet", "symbol": "plt"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)

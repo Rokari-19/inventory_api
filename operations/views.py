@@ -26,8 +26,6 @@ from .services import (
     cancel_transfer, complete_sale, dispatch_transfer, post_opening_balance,
     receive_purchase_order, receive_transfer,
     reject_adjustment, reject_transfer, void_sale, write_audit,
-    CategorySerializer, LocationSerializer, ProductSerializer, SaleCreateSerializer,
-    StockBalanceSerializer, StockMovementSerializer, SupplierSerializer, UnitOfMeasureSerializer, OrganizationMembershipSerializer
 )
 
 
@@ -38,7 +36,7 @@ class OrganizationMembershipListView(generics.ListAPIView):
     def get_queryset(self):
         return Membership.objects.filter(
             user=self.request.user, is_active=True, organization__is_active=True
-        ).select_related("organization").prefetch_related("locations")
+        ).select_related("organization").prefetch_related("locations", "organization__locations")
 
 
 class OrganizationScopedMixin:
@@ -131,29 +129,6 @@ class UnitViewSet(CatalogueViewSet):
 
     def get_queryset(self):
         return UnitOfMeasure.objects.filter(organization=self.get_organization())
-
-    def perform_create(self, serializer):
-        serializer.save(organization=self.get_organization())
-
-class OrganizationMembershipListView(generics.ListAPIView):
-    serializer_class = OrganizationMembershipSerializer
-    permission_classes = (permissions.IsAuthenticated,)
-
-    def get_queryset(self):
-        return (
-            Membership.objects
-            .filter(
-                user=self.request.user,
-                is_active=True,
-                organization__is_active=True,
-            )
-            .select_related("organization")
-            .prefetch_related(
-                "locations",
-                "organization__locations",
-            )
-            .order_by("organization__name")
-        )
 
 class SupplierViewSet(CatalogueViewSet):
     serializer_class = SupplierSerializer
@@ -416,8 +391,8 @@ class OpeningBalanceView(generics.GenericAPIView):
         except (TypeError, ValueError):
             raise PermissionDenied("X-Organization-ID must be a valid organization ID.")
         membership = membership_for(request.user, organization_id)
-        if not membership:
-            raise PermissionDenied("You do not have access to this organization.")
+        if not membership or not membership.organization.is_active:
+            raise PermissionDenied("You do not have access to this active organization.")
         require_role(request.user, membership.organization, "manage_adjustments")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

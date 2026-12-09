@@ -33,7 +33,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173
 CSRF_TRUSTED_ORIGINS=http://localhost:5173
 ```
 
-A local SQLite database is used only when `DJANGO_DEBUG=True` and no database URL or PostgreSQL settings are supplied. Use PostgreSQL for concurrency tests and every production deployment.
+A local SQLite database is used only when `DJANGO_DEBUG=True` and no database URL or PostgreSQL settings are supplied. Use PostgreSQL for concurrency tests and every production deployment. Configuration is loaded with `django-environ`; no separate `python-dotenv` dependency is required.
 
 Apply the committed schema, create an administrator, and start the server:
 

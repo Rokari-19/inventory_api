@@ -2,7 +2,7 @@
 
 ## Implemented in this milestone
 
-- Initial operations schema migration, including the multi-organization catalogue, locations, memberships, products, suppliers, stock balances, movement ledger, purchase orders/receipts, sales, transfers, stock adjustments, and audit events.
+- Initial operations schema migration plus a follow-up reconciliation migration for missing fields, database constraints, and index names in the original migration.
 - Explicit organization resolution from `X-Organization-ID` with active membership checks.
 - Branch scoping for stock, movement, sale, purchase-order, transfer, adjustment, location, and audit reads.
 - Role capability checks for catalogue writes, purchasing, transfers, sales, opening balances, and stock adjustment approvals.
@@ -42,7 +42,7 @@ The current implementation records receipt unit cost on purchase order lines but
 
 ## Validation status and remaining checks
 
-The repository change includes automated workflow tests and a GitHub Actions pipeline, but the code has not been executed in this editing session. Do not interpret a committed workflow as evidence that it has passed; inspect the Actions run after the pull request is opened.
+The repository includes automated workflow tests and a PostgreSQL-backed GitHub Actions pipeline. The current repair branch must pass that workflow before it is treated as validated.
 
 Before production:
 - Execute the workflow against PostgreSQL and resolve any migration/test failures.

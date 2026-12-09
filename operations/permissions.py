@@ -1,5 +1,3 @@
-from django.db.models import Q
-from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.exceptions import PermissionDenied
 
 from .models import Location, Membership
@@ -19,7 +17,11 @@ ROLE_GROUPS = {
 
 
 def membership_for(user, organization):
-    return Membership.objects.filter(user=user, organization=organization, is_active=True).first()
+    return Membership.objects.filter(
+        user=user,
+        organization=organization,
+        is_active=True,
+    ).first()
 
 
 def require_role(user, organization, capability):
@@ -35,7 +37,7 @@ def accessible_locations(user, organization):
         return Location.objects.none()
     if membership.role in {Membership.Role.OWNER, Membership.Role.ADMIN}:
         return organization.locations.filter(is_active=True)
-    return membership.locations.filter(is_active=True)
+    return membership.locations.filter(is_active=True, organization=organization)
 
 
 def ensure_location_access(user, organization, location):

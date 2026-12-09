@@ -277,7 +277,6 @@ def approve_transfer(*, transfer, user):
     ensure_location_access(user, transfer.organization, transfer.source)
     if not transfer.lines.exists():
         raise ValidationError("A transfer must contain at least one line.")
-    ensure_location_access(user, transfer.organization, transfer.source)
     transfer.status = StockTransfer.Status.APPROVED
     transfer.approved_by = user
     transfer.save(update_fields=("status", "approved_by", "updated_at"))
