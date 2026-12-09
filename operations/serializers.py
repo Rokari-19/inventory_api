@@ -392,26 +392,22 @@ class StockAdjustmentCreateSerializer(serializers.ModelSerializer):
         return adjustment
 
 
+class OpeningStockImportRowSerializer(serializers.Serializer):
+    product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())
+    quantity = serializers.DecimalField(max_digits=16, decimal_places=3, min_value=0.001)
+
+
 class OpeningStockImportSerializer(serializers.Serializer):
     location = serializers.PrimaryKeyRelatedField(queryset=Location.objects.all())
     reference = serializers.CharField(max_length=64)
     idempotency_key = serializers.CharField(max_length=100)
-    rows = serializers.ListField(child=serializers.DictField(), allow_empty=False)
+    rows = OpeningStockImportRowSerializer(many=True, allow_empty=False)
 
     def validate_rows(self, value):
-        result, seen = [], set()
-        for item in value:
-            if set(item) != {"product", "quantity"}:
-                raise serializers.ValidationError("Each row requires product and quantity.")
-            product = Product.objects.filter(pk=item["product"]).first()
-            if not product:
-                raise serializers.ValidationError(f"Unknown product: {item['product']}.")
-            if product.pk in seen:
-                raise serializers.ValidationError(f"Duplicate product: {product.pk}.")
-            seen.add(product.pk)
-            quantity = serializers.DecimalField(max_digits=16, decimal_places=3, min_value=0.001).run_validation(item["quantity"])
-            result.append({"product": product, "quantity": quantity})
-        return result
+        product_ids = [row["product"].pk for row in value]
+        if len(product_ids) != len(set(product_ids)):
+            raise serializers.ValidationError("A product may appear only once in an opening-stock import.")
+        return value
 
 
 class OpeningStockImportReadSerializer(serializers.ModelSerializer):

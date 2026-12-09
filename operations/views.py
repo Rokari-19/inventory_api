@@ -405,6 +405,9 @@ class OpeningStockImportView(generics.ListCreateAPIView):
             if not reference or not idempotency_key:
                 from rest_framework.exceptions import ValidationError
                 raise ValidationError("reference and idempotency_key are required.")
+            if upload.size > 5 * 1024 * 1024:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({"file": "CSV uploads are limited to 5 MB."})
             try:
                 reader = csv.DictReader(upload.read().decode("utf-8-sig").splitlines())
                 if not reader.fieldnames or not {"sku", "quantity"}.issubset(set(reader.fieldnames)):

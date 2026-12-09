@@ -303,7 +303,7 @@ def receive_transfer(*, transfer, received_quantities, discrepancy_reasons, user
     for raw_line_id, raw_quantity in received_quantities.items():
         line = lines[int(raw_line_id)]
         quantity = Decimal(str(raw_quantity))
-        if quantity < 0 or quantity > line.quantity:
+        if not quantity.is_finite() or quantity < 0 or quantity > line.quantity:
             raise ValidationError("Received quantity cannot be negative or exceed the dispatched quantity.")
         reason = (discrepancy_reasons or {}).get(str(line.pk), "").strip()
         if quantity != line.quantity and not reason:
