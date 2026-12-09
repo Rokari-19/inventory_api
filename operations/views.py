@@ -11,7 +11,7 @@ from .models import (
 from .permissions import accessible_locations, membership_for
 from .serializers import (
     CategorySerializer, LocationSerializer, ProductSerializer, SaleCreateSerializer,
-    StockBalanceSerializer, StockMovementSerializer, SupplierSerializer, UnitOfMeasureSerializer,
+    StockBalanceSerializer, StockMovementSerializer, SupplierSerializer, UnitOfMeasureSerializer, OrganizationMembershipSerializer
 )
 from .services import complete_sale
 
@@ -66,6 +66,25 @@ class UnitViewSet(OrganizationScopedViewSet):
     def perform_create(self, serializer):
         serializer.save(organization=self.get_organization())
 
+class OrganizationMembershipListView(generics.ListAPIView):
+    serializer_class = OrganizationMembershipSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get_queryset(self):
+        return (
+            Membership.objects
+            .filter(
+                user=self.request.user,
+                is_active=True,
+                organization__is_active=True,
+            )
+            .select_related("organization")
+            .prefetch_related(
+                "locations",
+                "organization__locations",
+            )
+            .order_by("organization__name")
+        )
 
 class SupplierViewSet(OrganizationScopedViewSet):
     serializer_class = SupplierSerializer

@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     CategoryViewSet, LocationListView, ProductViewSet, SaleViewSet,
-    StockBalanceViewSet, StockMovementViewSet, SupplierViewSet, UnitViewSet,
+    StockBalanceViewSet, StockMovementViewSet, SupplierViewSet, UnitViewSet, OrganizationMembershipListView,
 )
 
 router = DefaultRouter()
@@ -17,4 +17,5 @@ router.register("sales", SaleViewSet, basename="sale")
 
 urlpatterns = [
     path("locations/", LocationListView.as_view(), name="locations"),
+    path("organizations/", OrganizationMembershipListView.as_view(), name="organizations"),
 ] + router.urls

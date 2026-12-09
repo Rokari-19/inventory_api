@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from .models import (
     Category, Location, Organization, Product, Sale, SaleLine, StockBalance,
-    StockMovement, Supplier, UnitOfMeasure,
+    StockMovement, Supplier, UnitOfMeasure, Membership,
 )
 
 
@@ -95,3 +95,41 @@ class SaleCreateSerializer(serializers.ModelSerializer):
         sale = Sale.objects.create(organization=self.context["organization"], created_by=self.context["request"].user, **validated_data)
         SaleLine.objects.bulk_create([SaleLine(sale=sale, **line) for line in lines])
         return sale
+
+class OrganizationMembershipSerializer(serializers.ModelSerializer):
+    organization_id = serializers.IntegerField(
+        source="organization.id",
+        read_only=True
+    )
+    organization_name = serializers.CharField(
+        source="organization.name",
+        read_only=True
+    )
+    organization_slug = serializers.CharField(
+        source="organization.slug",
+        read_only=True
+    )
+    locations = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Membership
+        fields = (
+            "organization_id",
+            "organization_name",
+            "organization_slug",
+            "role",
+            "locations",
+        )
+
+    def get_locations(self, obj):
+        if obj.role in {
+            Membership.Role.OWNER,
+            Membership.Role.ADMIN,
+        }:
+            locations = obj.organization.locations.filter(
+                is_active=True
+            )
+        else:
+            locations = obj.locations.filter(is_active=True)
+
+        return LocationSerializer(locations, many=True).data

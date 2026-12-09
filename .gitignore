@@ -1,2 +1,5 @@
 .env
+.venv/
 core/__pycache__/
+.python-version
+**__pycache__/
