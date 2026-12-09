@@ -411,16 +411,41 @@ def import_opening_stock(*, organization, location, reference, idempotency_key, 
             raise ValidationError("Opening-stock idempotency key was reused with a different payload.")
         return existing
 
-    # Lock all existing balances in a stable order to avoid deadlocks.
+    # Lock every balance in a stable order before checking history. Recheck the
+    # import key after the locks so a concurrent retry sees the committed batch.
+    locked_balances = []
     for product, quantity in sorted(normalized, key=lambda item: item[0].pk):
         StockBalance.objects.get_or_create(product=product, location=location, defaults={"quantity": Decimal("0")})
         balance = StockBalance.objects.select_for_update().get(product=product, location=location)
+        locked_balances.append((product, balance))
+
+    existing = OpeningStockImport.objects.filter(organization=organization, idempotency_key=idempotency_key).first()
+    if existing:
+        stored = {line.product_id: line.quantity for line in existing.lines.all()}
+        submitted = {product.pk: quantity for product, quantity in normalized}
+        if existing.location_id != location.pk or existing.reference != reference or stored != submitted:
+            raise ValidationError("Opening-stock idempotency key was reused with a different payload.")
+        return existing
+
+    for product, balance in locked_balances:
         if balance.quantity != 0 or StockMovement.objects.filter(product=product, location=location).exists():
             raise ValidationError(f"{product.sku} already has stock history; opening stock can only be imported once.")
-    stock_import = OpeningStockImport.objects.create(
-        organization=organization, location=location, reference=reference,
-        idempotency_key=idempotency_key, imported_by=user,
-    )
+    try:
+        with transaction.atomic():
+            stock_import = OpeningStockImport.objects.create(
+                organization=organization, location=location, reference=reference,
+                idempotency_key=idempotency_key, imported_by=user,
+            )
+    except IntegrityError:
+        existing = OpeningStockImport.objects.filter(organization=organization, idempotency_key=idempotency_key).first()
+        if existing:
+            stored = {line.product_id: line.quantity for line in existing.lines.all()}
+            submitted = {product.pk: quantity for product, quantity in normalized}
+            if existing.location_id == location.pk and existing.reference == reference and stored == submitted:
+                return existing
+            raise ValidationError("Opening-stock idempotency key was concurrently reused with a different payload.")
+        raise ValidationError("An opening-stock import with this reference already exists.")
+
     for product, quantity in normalized:
         movement = post_stock_movement(
             product=product, location=location, quantity_delta=quantity,
