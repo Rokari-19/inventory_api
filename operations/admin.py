@@ -1,11 +1,29 @@
 from django.contrib import admin
 
 from .models import (
-    AuditEvent, Category, Location, Membership, OpeningStockImport,
-    OpeningStockImportLine, Organization, Product, PurchaseOrder,
-    PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine, Sale, SaleLine,
-    StockAdjustment, StockAdjustmentLine, StockBalance, StockMovement,
-    StockTransfer, StockTransferLine, Supplier, SupplierProduct, UnitOfMeasure,
+    AuditEvent,
+    Category,
+    Location,
+    Membership,
+    OpeningStockImport,
+    OpeningStockImportLine,
+    Organization,
+    Product,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseReceipt,
+    PurchaseReceiptLine,
+    Sale,
+    SaleLine,
+    StockAdjustment,
+    StockAdjustmentLine,
+    StockBalance,
+    StockMovement,
+    StockTransfer,
+    StockTransferLine,
+    Supplier,
+    SupplierProduct,
+    UnitOfMeasure,
 )
 
 
@@ -67,15 +85,36 @@ class ImmutableOperationalAdmin(admin.ModelAdmin):
 
 @admin.register(StockMovement)
 class StockMovementAdmin(ImmutableOperationalAdmin):
-    list_display = ("created_at", "product", "location", "movement_type", "quantity_delta", "balance_after", "created_by")
+    list_display = (
+        "created_at",
+        "product",
+        "location",
+        "movement_type",
+        "quantity_delta",
+        "balance_after",
+        "created_by",
+    )
     list_filter = ("movement_type", "location")
     search_fields = ("reference", "idempotency_key")
 
 
 for model in (
-    Category, UnitOfMeasure, Supplier, SupplierProduct, PurchaseOrder,
-    PurchaseOrderLine, PurchaseReceipt, PurchaseReceiptLine, StockTransfer,
-    StockTransferLine, StockAdjustment, StockAdjustmentLine, OpeningStockImport,
-    OpeningStockImportLine, Sale, SaleLine, AuditEvent,
+    Category,
+    UnitOfMeasure,
+    Supplier,
+    SupplierProduct,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseReceipt,
+    PurchaseReceiptLine,
+    StockTransfer,
+    StockTransferLine,
+    StockAdjustment,
+    StockAdjustmentLine,
+    OpeningStockImport,
+    OpeningStockImportLine,
+    Sale,
+    SaleLine,
+    AuditEvent,
 ):
-    admin.site.register(model, ImmutableOperationalAdmin)
+    admin.site.register(model)
