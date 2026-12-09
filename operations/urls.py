@@ -6,6 +6,8 @@ from .views import (
     OrganizationMembershipListView, ProductViewSet, PurchaseOrderViewSet,
     SaleViewSet, StockAdjustmentViewSet, StockBalanceViewSet,
     StockMovementViewSet, StockTransferViewSet, SupplierViewSet, UnitViewSet,
+    CategoryViewSet, LocationListView, ProductViewSet, SaleViewSet,
+    StockBalanceViewSet, StockMovementViewSet, SupplierViewSet, UnitViewSet, OrganizationMembershipListView,
 )
 
 router = DefaultRouter()
@@ -25,4 +27,6 @@ router.register("audit-events", AuditEventViewSet, basename="audit-event")
 urlpatterns = [
     path("organizations/", OrganizationMembershipListView.as_view(), name="organizations"),
     path("opening-balances/", OpeningBalanceView.as_view(), name="opening-balances"),
+    path("locations/", LocationListView.as_view(), name="locations"),
+    path("organizations/", OrganizationMembershipListView.as_view(), name="organizations"),
 ] + router.urls

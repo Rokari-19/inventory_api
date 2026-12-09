@@ -1,40 +1,36 @@
 from pathlib import Path
+from dotenv import load_dotenv
+from corsheaders.defaults import default_headers
 import os
 
-import environ
-from corsheaders.defaults import default_headers
-
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-env = environ.Env()
-environ.Env.read_env(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)
+def env_bool(name):
+    value = os.environ[name].strip().lower()
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="unsafe-development-key-change-me")
-DEBUG = env.bool("DJANGO_DEBUG", default=False)
-ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+    if value not in ("true", "false"):
+        raise ValueError(f"{name} must be True or False")
 
-if not DEBUG and SECRET_KEY == "unsafe-development-key-change-me":
-    raise RuntimeError("DJANGO_SECRET_KEY must be configured when DJANGO_DEBUG=False.")
+    return value == "true"
 
-DATABASE_URL = env("DATABASE_URL", default=None)
-if DATABASE_URL:
-    DATABASES = {"default": env.db("DATABASE_URL")}
-elif env("DB_NAME", default=None):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": env("DB_NAME"),
-            "USER": env("DB_USER", default=""),
-            "PASSWORD": env("DB_PASS", default=""),
-            "HOST": env("DB_HOST", default="localhost"),
-            "PORT": env("DB_PORT", default="5432"),
-            "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=60),
-            "OPTIONS": {"connect_timeout": 5},
-        }
-    }
-elif DEBUG:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
-else:
-    raise RuntimeError("Configure DATABASE_URL or DB_NAME/DB_USER/DB_PASS/DB_HOST/DB_PORT.")
+# Quick-start development settings - unsuitable for production
+# See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", default="unsafe-development-key-change-me")
+
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = os.getenv("DJANGO_DEBUG", "False").strip().lower() in (
+    "true", "1", "yes", "on"
+)
+
+_allowed_hosts_env = os.getenv("ALLOWED_HOSTS") or os.getenv("DJANGO_ALLOWED_HOSTS", "")
+ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts_env.split(",") if h.strip()]
+
+
+
+# Application definition
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -45,12 +41,36 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "core",
     "operations",
+    # rest apps and auth
     "djoser",
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",
+    # swagger
     "drf_yasg",
 ]
+
+CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "False").lower() in ("true", "1", "t")
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+CSRF_TRUSTED_ORIGINS =[
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+CORS_ALLOW_HEADERS = [
+    *default_headers,
+    "x-organization-id",
+]
+
+if not DEBUG and SECRET_KEY == "unsafe-development-key-change-me":
+    raise RuntimeError("DJANGO_SECRET_KEY must be configured when DEBUG=False.")
+
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -64,11 +84,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS", default=False)
-CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
-CORS_URLS_REGEX = r"^/api/.*$"
-CORS_ALLOW_HEADERS = (*default_headers, "x-organization-id")
+ROOT_URLCONF = "inventory_api.urls"
 
 if not DEBUG:
     if CORS_ALLOW_ALL_ORIGINS:
@@ -92,18 +108,58 @@ TEMPLATES = [
         },
     },
 ]
+
 WSGI_APPLICATION = "inventory_api.wsgi.application"
 ASGI_APPLICATION = "inventory_api.asgi.application"
 
+
+# Database
+# https://docs.djangoproject.com/en/5.1/ref/settings/#databases
+
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
+# POSTGRES DB connection instead of sqlite
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql_psycopg2",
+        "NAME": os.getenv("DB_NAME"),
+        "USER": os.getenv("DB_USER"),
+        "PASSWORD": os.getenv("DB_PASS"),
+        "HOST": os.getenv("DB_HOST"),
+        "PORT": os.getenv("DB_PORT"),
+    }
+}
+
+# Password validation
+# https://docs.djangoproject.com/en/5.1/ref/settings/#auth-password-validators
+
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+    },
 ]
 
+
+# Internationalization
+# https://docs.djangoproject.com/en/5.1/topics/i18n/
+
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "Africa/Lagos"
+
+TIME_ZONE = "UTC"
+
 USE_I18N = True
 USE_TZ = True
 
@@ -117,7 +173,19 @@ STORAGES = {
     },
 }
 
+# Static files (CSS, JavaScript, Images)
+# https://docs.djangoproject.com/en/5.1/howto/static-files/
+
+STATIC_URL = "/static/"
+if not DEBUG:
+    STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
+    STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+
+# Default primary key field type
+# https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -134,23 +202,18 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 50,
 }
 
-SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=not DEBUG)
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
-SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SAMESITE = "Lax"
-SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
-X_FRAME_OPTIONS = "DENY"
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT")
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE")
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE")
 
-if not DEBUG:
-    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=True)
-    SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
+SECURE_CONTENT_TYPE_NOSNIFF = env_bool(
+    "SECURE_CONTENT_TYPE_NOSNIFF"
+)
 
-DJOSER = {
-    "LOGIN_FIELD": "username",
-    "TOKEN_MODEL": "rest_framework.authtoken.models.Token",
-}
+X_FRAME_OPTIONS = os.environ["X_FRAME_OPTIONS"]
+
+SECURE_HSTS_SECONDS = int(os.environ["SECURE_HSTS_SECONDS"])
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool(
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS"
+)
+SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD")

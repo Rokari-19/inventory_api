@@ -12,3 +12,6 @@ media/
 .vscode/
 .coverage
 htmlcov/
+core/__pycache__/
+.python-version
+**__pycache__/

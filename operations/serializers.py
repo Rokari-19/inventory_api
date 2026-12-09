@@ -2,10 +2,8 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
-    AuditEvent, Category, Location, Membership, Organization, Product,
-    PurchaseOrder, PurchaseOrderLine, Sale, SaleLine, StockAdjustment,
-    StockAdjustmentLine, StockBalance, StockMovement, StockTransfer,
-    StockTransferLine, Supplier, UnitOfMeasure,
+    Category, Location, Organization, Product, Sale, SaleLine, StockBalance,
+    StockMovement, Supplier, UnitOfMeasure, Membership,
 )
 from .permissions import accessible_locations
 
@@ -453,3 +451,40 @@ class OpeningBalanceSerializer(serializers.Serializer):
     location = serializers.PrimaryKeyRelatedField(queryset=Location.objects.all())
     quantity = serializers.DecimalField(max_digits=16, decimal_places=3, min_value=0.001)
     idempotency_key = serializers.CharField(max_length=150)
+class OrganizationMembershipSerializer(serializers.ModelSerializer):
+    organization_id = serializers.IntegerField(
+        source="organization.id",
+        read_only=True
+    )
+    organization_name = serializers.CharField(
+        source="organization.name",
+        read_only=True
+    )
+    organization_slug = serializers.CharField(
+        source="organization.slug",
+        read_only=True
+    )
+    locations = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Membership
+        fields = (
+            "organization_id",
+            "organization_name",
+            "organization_slug",
+            "role",
+            "locations",
+        )
+
+    def get_locations(self, obj):
+        if obj.role in {
+            Membership.Role.OWNER,
+            Membership.Role.ADMIN,
+        }:
+            locations = obj.organization.locations.filter(
+                is_active=True
+            )
+        else:
+            locations = obj.locations.filter(is_active=True)
+
+        return LocationSerializer(locations, many=True).data

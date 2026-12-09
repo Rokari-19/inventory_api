@@ -26,6 +26,8 @@ from .services import (
     cancel_transfer, complete_sale, dispatch_transfer, post_opening_balance,
     receive_purchase_order, receive_transfer,
     reject_adjustment, reject_transfer, void_sale, write_audit,
+    CategorySerializer, LocationSerializer, ProductSerializer, SaleCreateSerializer,
+    StockBalanceSerializer, StockMovementSerializer, SupplierSerializer, UnitOfMeasureSerializer, OrganizationMembershipSerializer
 )
 
 
@@ -130,6 +132,28 @@ class UnitViewSet(CatalogueViewSet):
     def get_queryset(self):
         return UnitOfMeasure.objects.filter(organization=self.get_organization())
 
+    def perform_create(self, serializer):
+        serializer.save(organization=self.get_organization())
+
+class OrganizationMembershipListView(generics.ListAPIView):
+    serializer_class = OrganizationMembershipSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get_queryset(self):
+        return (
+            Membership.objects
+            .filter(
+                user=self.request.user,
+                is_active=True,
+                organization__is_active=True,
+            )
+            .select_related("organization")
+            .prefetch_related(
+                "locations",
+                "organization__locations",
+            )
+            .order_by("organization__name")
+        )
 
 class SupplierViewSet(CatalogueViewSet):
     serializer_class = SupplierSerializer
