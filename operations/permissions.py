@@ -32,8 +32,13 @@ class IsOrganizationManager(BasePermission):
 
 
 def membership_for(user, organization):
+    if not getattr(user, "is_authenticated", False):
+        return None
+
     return Membership.objects.filter(
-        user=user, organization=organization, is_active=True
+        user_id=user.pk,
+        organization=organization,
+        is_active=True,
     ).first()
 
 
