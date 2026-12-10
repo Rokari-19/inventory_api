@@ -1,4 +1,7 @@
 .env
+.env.prod.example
+env.txt
+inventory_demo_fixture.json
 .venv/
 core/__pycache__/
 .python-version
