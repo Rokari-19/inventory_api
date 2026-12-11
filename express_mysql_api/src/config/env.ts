@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import path from "node:path";
 
-dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: false });
+dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: true });
 
 function parseBool(value: string | undefined, defaultValue: boolean): boolean {
   if (value === undefined || value.trim() === "") return defaultValue;
